@@ -52,18 +52,19 @@ Developer API access is public for all users and shares the same account credits
 
 Model prices (live values come from `GET /v1/models`, see [Models](#models)):
 
-| Model           | Best for                                | Typical time | Credits |
-| --------------- | --------------------------------------- | -----------: | ------: |
-| Echo-2 Standard | Fast, general-purpose world generation  |   ~9 minutes |     160 |
-| Echo HQ         | Higher-detail, higher-resolution worlds |  ~60 minutes |     800 |
+| Model           | Best for                                | Typical time  | Credits                                                                 |
+| --------------- | --------------------------------------- | ------------: | ----------------------------------------------------------------------- |
+| Echo-2          | Fast, general-purpose world generation  |    ~9 minutes | `160` (`115` from panorama)                                             |
+| Echo HQ         | Higher-detail, higher-resolution worlds |   ~60 minutes | `800` (`755` from panorama)                                             |
+| Echo-3          | Real spaces from a phone capture        | 30–120 minutes | **API**: `900 + 1/frame` (`capture_frame`). **Capture app**: `300/min` (`900` min). |
 
 Plan capacity:
 
-| Plan     | Included credits | Echo-2 generations | Echo HQ generations |
-| -------- | ---------------: | -----------------: | ------------------: |
-| Free     |        800/month |           ~5/month |            ~1/month |
-| Standard |      7,500/month |          ~46/month |            ~9/month |
-| Pro      |     15,000/month |          ~93/month |           ~18/month |
+| Plan     | Included credits | Echo-2 generations | Echo HQ generations | Echo-3 capacity (API @ 1k frames / Capture app) |
+| -------- | ---------------: | -----------------: | ------------------: | ----------------------------------------------- |
+| Free     |        800/month |           ~5/month |            ~1/month | No Echo-3 API access (`403 MODEL_FORBIDDEN`)    |
+| Standard |      7,500/month |          ~46/month |            ~9/month | ~3 API captures or 25 Capture app scan minutes  |
+| Pro      |     15,000/month |          ~93/month |           ~18/month | ~7 API captures or 50 Capture app scan minutes  |
 
 Reads, status polling, downloads, and exports do not consume generation credits.
 
@@ -77,8 +78,9 @@ Required scopes per endpoint:
 | `GET /v1/worlds/requests/:id/exports` (+ `/:type`)                 | `worlds:read`   |
 | `PATCH /v1/worlds/requests/:id`                                    | `worlds:write`  |
 | `POST /v1/worlds/requests/:id/cancel`                              | `worlds:write`  |
+| `DELETE /v1/worlds/requests/:id`                                   | `worlds:write`  |
 | `POST /v1/worlds/requests/:id/exports/:type`                       | `worlds:write`  |
-| `POST /v1/files`                                                   | `files:create`  |
+| `POST /v1/files`, `DELETE /v1/files/:id`                           | `files:create`  |
 | `GET /v1/files`                                                    | `files:read`    |
 | `POST /v1/panoramas/edit`                                          | `worlds:create` |
 | `GET /v1/panoramas` (+ `/:id`, `/:id/download`)                    | `worlds:read`   |
@@ -94,6 +96,7 @@ GET    /v1/worlds/requests/:request_id                  Full job result (post-co
 GET    /v1/worlds/requests/:request_id/status           Poll status (cheap, cached 3s)
 PATCH  /v1/worlds/requests/:request_id                  Update world visibility/title
 POST   /v1/worlds/requests/:request_id/cancel           Best-effort cancel
+DELETE /v1/worlds/requests/:request_id                  Permanently delete a finished/cancelled world and its assets
 GET    /v1/worlds/requests/:request_id/splat            302 → fresh signed splat URL
 GET    /v1/worlds/requests/:request_id/panorama         302 → fresh signed panorama URL
 GET    /v1/worlds/requests/:request_id/cameras          302 → reconstructed capture cameras (cameras.json)
@@ -101,8 +104,9 @@ GET    /v1/worlds/requests/:request_id/mesh             302 → GLB of a texture
 POST   /v1/worlds/requests/:request_id/exports/:type    Start an export, e.g. mesh
 GET    /v1/worlds/requests/:request_id/exports/:type    Export status; READY includes download_url
 GET    /v1/worlds/requests/:request_id/exports          List export statuses
-POST   /v1/files                                        Upload an input file, returns file_id
+POST   /v1/files                                        Upload an input image (≤100 MB), returns file_id
 GET    /v1/files                                        List uploaded files for this API key
+DELETE /v1/files/:file_id                               Delete an uploaded file before its 24h expiry
 POST   /v1/panoramas/edit                               Edit a world/request/panorama and return a pano_... artifact
 GET    /v1/panoramas                                    List edited panoramas for this API key
 GET    /v1/panoramas/:panorama_id                       Get an edited panorama
@@ -151,7 +155,7 @@ curl -L -o world.spz "https://api.spaitial.ai/v1/worlds/requests/$REQ_ID/splat" 
   -H "Authorization: Bearer $API_KEY"
 ```
 
-Expected runtime depends on the model: read `estimated_duration_seconds` from `GET /v1/models` (and from the status response while the job runs). Single-image / panorama models default to about 9 minutes (522 s) unless the model publishes its own stage estimates; capture and multi-panorama reconstructions run for hours. Poll every 5–10 s rather than assuming a fixed duration.
+Expected runtime depends on the model: read `estimated_duration_seconds` from `GET /v1/models` (and from the status response while the job runs). Single-image and panorama models default to about 8–9 minutes (522 s) on Echo-2 or ~60 minutes on Echo HQ; Echo-3 capture reconstructions take 30 minutes to 2 hours depending on scan size. Poll every 5–10 s rather than assuming a fixed duration.
 
 ## Input types
 
@@ -181,7 +185,7 @@ For a 360 panorama image, keep the same input shape and add `is_pano: true`:
 }
 ```
 
-The API trusts that the image is an equirectangular 360 panorama, starts generation after the image-to-panorama stage, and skips suitability validation even if `validation.skip` is `false`. Content moderation still applies.
+The API trusts that the image is an equirectangular 360 panorama, builds the 3D world directly from the panorama, and skips suitability validation even if `validation.skip` is `false`. Content moderation still applies.
 
 ### `base64` — inline data URI
 
@@ -263,7 +267,7 @@ Charged for both prompt-to-image and world generation.
 }
 ```
 
-`panorama_id` values come from `POST /v1/panoramas/edit`. World generation starts at the pano2video stage and keeps lineage to the source world. Edited panoramas live for 24 hours; creating a world marks them as consumed for visibility, but they can still be reused until expiry.
+`panorama_id` values come from `POST /v1/panoramas/edit`. World generation reconstructs directly from the edited panorama and keeps lineage to the source world. Edited panoramas live for 24 hours; creating a world marks them as consumed for visibility, but they can still be reused until expiry.
 
 ## Panorama editing loop
 
@@ -376,7 +380,7 @@ PENDING → PROCESSING → COMPLETED
                     ↘ CANCELLED
 ```
 
-`progress` (0-1) is coarse: it tracks the pipeline stage, or elapsed time against the ETA for long capture/multi-pano runs (never above 0.79 until done). `estimated_duration_seconds` is the expected total runtime and is `null` once terminal. For `FAILED`, `error: { code, message }` carries the reason (same as the `world.failed` webhook); otherwise `error` is `null`.
+`progress` (0-1) is coarse: it tracks generation progress or elapsed time against the ETA for long Echo-3 capture runs (never above 0.79 until done). `estimated_duration_seconds` is the expected total runtime and is `null` once terminal. For `FAILED`, `error: { code, message }` carries the reason (same as the `world.failed` webhook); otherwise `error` is `null`.
 
 ## Result envelope (`GET /v1/worlds/requests/:id`)
 
@@ -419,7 +423,7 @@ PENDING → PROCESSING → COMPLETED
 
 `splat_url` and `panorama_url` are **stable API endpoints**, not signed URLs. Each `GET` to them returns a `302 Found` with a fresh 5-minute signed URL — safe to store the API URL in your DB forever. Auth on every download.
 
-`camera` is the estimated source-image pose from image-to-pano. `null` when that stage was skipped (pano upload, `panorama_id`, capture, multi-pano) or the estimate is missing. Same object is on `world.completed` webhook `data` and the PATCH response.
+`camera` is the estimated source-image pose from a flat input image. `null` when starting from a panorama (`is_pano: true` or `panorama_id`), an Echo-3 capture, or when the estimate is missing. Same object is on `world.completed` webhook `data` and the PATCH response.
 
 `cameras_url` is set on Echo 3 capture worlds and points at `/cameras`, the reconstructed camera of every frame (see [Capture worlds](#capture-worlds-echo-3)). It is `null` for other worlds.
 
@@ -735,7 +739,7 @@ For `world.export.failed`, `export.status` is `FAILED` and both the top-level `e
 
 - HTTPS only. Private/loopback hostnames rejected (SSRF).
 - 30s timeout per attempt.
-- Up to 5 retries with backoff (≈10s / 60s / 600s / …) on non-2xx or timeout.
+- Up to 5 retries with exponential backoff on non-2xx or timeout.
 - Idempotent on `X-Spaitial-Delivery-ID` — same delivery may arrive twice; dedupe on this header.
 
 ### Signature verification (Node example)
@@ -843,17 +847,15 @@ X-RateLimit-Remaining: 58
 X-RateLimit-Reset:     1778836080
 ```
 
-Defaults per key:
+Defaults per key (60-second fixed windows):
 
-| Bucket            | Routes                                                           | Limit   |
-| ----------------- | ---------------------------------------------------------------- | ------- |
-| `v1-world-create` | `POST /v1/worlds`                                                | 10/min  |
-| `v1-status`       | `GET /…/status`                                                  | 300/min |
-| `v1-download`     | `GET /…/splat`, `/panorama`                                      | 120/min |
-| `v1-files`        | `POST /v1/files`                                                 | 20/min  |
-| `v1-default`      | `POST /v1/panoramas/edit`, `GET /v1/panoramas…`, everything else | 120/min |
+| Bucket         | Routes                                                               | Limit   |
+| -------------- | -------------------------------------------------------------------- | ------- |
+| `general`      | Every `/v1` route except the dedicated `download` bucket below       | 60/min  |
+| `world_create` | `POST /v1/worlds` (evaluated in addition to `general`; 4xx refunded) | 10/min  |
+| `download`     | `GET /…/splat`, `GET /…/panorama`, `GET /…/cameras`                  | 120/min |
 
-`429 RATE_LIMIT_EXCEEDED` includes `Retry-After` (seconds). On world-create routes the `X-RateLimit-*` headers describe the create bucket, and requests rejected with a 4xx (validation, credits, access) don't count against it.
+`429 RATE_LIMIT_EXCEEDED` includes `Retry-After` (seconds). On `POST /v1/worlds` the `X-RateLimit-*` headers describe the `world_create` bucket, and requests rejected with a 4xx (validation, credits, access) are refunded to that bucket.
 
 ## Models
 
@@ -893,11 +895,10 @@ curl https://api.spaitial.ai/v1/models -H "Authorization: Bearer $API_KEY"
 | `description`                | Display text, may be `null`                                                                                                                       |
 | `estimated_duration_seconds` | Expected wall-clock generation time. For capture models it is the ETA of a minimum-length scan and grows with scan length                         |
 | `docs_url`                   | Usage docs for the model                                                                                                                          |
-| `input_kind`                 | Pipeline it consumes: `single`, `posed_multipano`, `unposed_multipano`, or `perspective_capture`. Filter with `GET /v1/models?input_kind=<kind>` |
+| `input_kind`                 | Pipeline it consumes: `single` or `perspective_capture`. Filter with `GET /v1/models?input_kind=<kind>`                                           |
 | `is_default`                 | Always `false` for API keys; there is no default model on the API, so always pass an explicit `id`                                                |
-| `is_internal`                | `true` for staff-only models; those are hidden from non-staff accounts, so external callers only see `false`                                      |
 
-`pricing` is the authoritative price. Echo 3 (`echo-3`, capture input) API access comes with the Standard and Pro plans (`MODEL_FORBIDDEN` otherwise) and costs `900 + frame_count` credits; its `credit_cost` is the 900-credit base. Get the exact figure for a capture from `GET /v1/captures/process-quote?frame_count=<n>&model=echo-3` (`required_credits`, `available_credits`, `has_enough`). `max_frames` in `pricing` is the default; your account's limit comes from `GET /v1/captures/limits`. Captures are sent as a `capture_bundle` ZIP, or several ZIPs of one space as `zips` (the frame limit and price count all frames), poses optional; see [Capture worlds](#capture-worlds-echo-3) and the [capture guide](https://docs.spaitial.ai/api/capture-worlds). Worlds created from a panorama (`panorama_id`, or a panorama image) skip image-to-pano and cost `credit_cost − 45` (115 for Echo 2).
+`pricing` is the authoritative price. Echo 3 (`echo-3`, capture input) API access comes with the Standard and Pro plans (`MODEL_FORBIDDEN` otherwise) and charges **by frame count on the API** (`900 + frame_count` credits; `credit_cost` is the 900-credit base, whereas the [SpAItial Capture](https://spaitial.ai/3d-scanner-app) iOS app charges by scan minutes at `300/min` with a `900` minimum). Get the exact figure for an API capture from `GET /v1/captures/process-quote?frame_count=<n>&model=echo-3` (`required_credits`, `available_credits`, `has_enough`). `max_frames` in `pricing` is the default; your account's limit comes from `GET /v1/captures/limits`. Captures are sent as a `capture_bundle` ZIP, or several ZIPs of one space as `zips` (the frame limit and price count all frames), poses optional; see [Capture worlds](#capture-worlds-echo-3) and the [capture guide](https://docs.spaitial.ai/api/capture-worlds). Worlds created from a panorama (`panorama_id`, or `is_pano: true`) cost 45 fewer credits (`115` for Echo-2, `755` for Echo HQ).
 
 Pass `model: "<id>"` on `POST /v1/worlds` (required; a missing or `"default"` model returns `400 INVALID_INPUT`). Ids are stable lowercase slugs; `name` is a display label that may change. Unknown ids return `MODEL_NOT_FOUND`; models not enabled for the key return `MODEL_FORBIDDEN`.
 
