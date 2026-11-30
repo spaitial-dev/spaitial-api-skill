@@ -45,7 +45,7 @@ The developer portal issues `spt_live_` keys; there is no separate test-key mode
 Developer API access is public for all users and shares the same account credits as the app:
 
 - 1 credit = $0.01
-- New accounts receive a one-time 320-credit signup grant (enough for 2 Echo-2 generations), with no monthly free refill; additional generations require credits from a Standard, Pro, or Enterprise plan (eligible new paid plans include the first month free), top-up packs, or a promotional grant
+- New accounts receive a one-time 900-credit signup grant (enough for a 3-minute Echo-3 scan in the Capture app, 5 Echo-2 generations, or 1 Echo HQ generation), with no monthly free refill; additional generations require credits from a Standard, Pro, or Enterprise plan (eligible new paid plans include the first month free), top-up packs, or a promotional grant
 - Custom/Enterprise supports larger volume
 - Purchased credits use 1,600, 3,200, or 8,000-credit packs shared across app and API
 - Monthly credits do not roll over; purchased credits roll over and do not expire
@@ -62,7 +62,7 @@ Plan capacity:
 
 | Plan     | Included credits | Echo-2 generations | Echo HQ generations | Echo-3 capacity (API @ 1k frames / Capture app) |
 | -------- | ---------------: | -----------------: | ------------------: | ----------------------------------------------- |
-| Free     | 320 on signup (one-time) |       2 (one-time) |                   0 | No Echo-3 API access (`403 MODEL_FORBIDDEN`)    |
+| Free     | 900 on signup (one-time) |       5 (one-time) |        1 (one-time) | No Echo-3 API access (`403 MODEL_FORBIDDEN`); 3 Capture app scan min (one-time) |
 | Standard |      7,500/month |          ~46/month |            ~9/month | ~3 API captures or 25 Capture app scan minutes  |
 | Pro      |     15,000/month |          ~93/month |           ~18/month | ~7 API captures or 50 Capture app scan minutes  |
 
