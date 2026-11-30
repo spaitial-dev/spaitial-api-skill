@@ -52,11 +52,12 @@ Developer API access is public for all users and shares the same account credits
 
 Model prices (live values come from `GET /v1/models`, see [Models](#models)):
 
-| Model           | Best for                                | Typical time  | Credits                                                                 |
-| --------------- | --------------------------------------- | ------------: | ----------------------------------------------------------------------- |
-| Echo-2          | Fast, general-purpose world generation  |    ~9 minutes | `160` (`115` from panorama)                                             |
-| Echo HQ         | Higher-detail, higher-resolution worlds |   ~60 minutes | `800` (`755` from panorama)                                             |
-| Echo-3          | Real spaces from a phone capture        | 30–120 minutes | **API**: `900 + 1/frame` (`capture_frame`). **Capture app**: `300/min` (`900` min). |
+| Model           | Best for                                                        | Typical time   | Credits                                                                                  |
+| --------------- | --------------------------------------------------------------- | -------------: | ---------------------------------------------------------------------------------------- |
+| Echo-2          | Fast, general-purpose world generation                          |     ~9 minutes | `160` (`115` from panorama)                                                              |
+| Echo HQ         | Higher-detail, higher-resolution worlds                         |    ~60 minutes | `800` (`755` from panorama)                                                              |
+| Echo-3          | Real spaces from a phone capture (Gaussian splat)               | 30–120 minutes | **API**: `900 + 1/frame` (`capture_frame`). **Capture app**: `300/min` (`900` min).      |
+| Echo-3 Mesh     | Real spaces from a phone capture (textured mesh: GLB/FBX/USDZ/OBJ) | 45–180 minutes (1.5x Echo-3) | **2x Echo-3**. **API**: `1,800 + 2/frame` (`capture_frame`). **Capture app**: `600/min` (`1,800` min). |
 
 Plan capacity:
 
@@ -100,8 +101,9 @@ DELETE /v1/worlds/requests/:request_id                  Permanently delete a fin
 GET    /v1/worlds/requests/:request_id/splat            302 → fresh signed splat URL
 GET    /v1/worlds/requests/:request_id/panorama         302 → fresh signed panorama URL
 GET    /v1/worlds/requests/:request_id/cameras          302 → reconstructed capture cameras (cameras.json)
-GET    /v1/worlds/requests/:request_id/mesh             302 → GLB of a textured mesh world
-POST   /v1/worlds/requests/:request_id/exports/:type    Start an export, e.g. mesh
+GET    /v1/worlds/requests/:request_id/mesh             302 → GLB of an Echo-3 Mesh or companion-mesh world (?variant=meshopt|uncompressed)
+GET    /v1/worlds/requests/:request_id/mesh/cameras     302 → reconstructed mesh cameras (mesh_cameras.json)
+POST   /v1/worlds/requests/:request_id/exports/:type    Start an export (mesh, mesh-simplified, floorplan, fbx, usdz, obj, zip)
 GET    /v1/worlds/requests/:request_id/exports/:type    Export status; READY includes download_url
 GET    /v1/worlds/requests/:request_id/exports          List export statuses
 POST   /v1/files                                        Upload an input image (≤100 MB), returns file_id
@@ -429,7 +431,7 @@ PENDING → PROCESSING → COMPLETED
 
 A capture sent as `zips` adds top-level `scans` (one entry per ZIP) and, when a scan was left out or not checked, `warnings`. See [Several scans of one space](#several-scans-of-one-space). Both are absent for every other input.
 
-`output_type` is `splat` for every public model. Worlds from a private textured mesh model have `output_type: "textured_mesh"`, `splat_url: null`, and a `mesh` block (`{ "format": "glb", "url", "uncompressed_url" }`, both `/mesh?variant=meshopt|uncompressed`). Their only export is a zip of `glb` and `glb-uncompressed`; the splat-based exports answer `409 UNSUPPORTED_FOR_OUTPUT_TYPE`.
+`output_type` is `splat` for `echo-2`, `echo-hq`, and `echo-3`, and `textured_mesh` for `echo-3-mesh` (Echo-3 Mesh). Echo-3 Mesh worlds have `splat_url: null` and a `mesh` block (`{ "format": "glb", "url", "uncompressed_url", "cameras_url" }`, where `/mesh?variant=meshopt|uncompressed` serves the GLBs and `/mesh/cameras` serves `mesh_cameras.json`). They support `floorplan`, `fbx`, `usdz` (optional `usdz_up_axis: "Z" | "Y"`, default `"Z"`), `obj`, and `zip` exports; splat-only exports (`mesh`, `mesh-simplified`) answer `409 UNSUPPORTED_FOR_OUTPUT_TYPE`. An Echo-3 splat world can also receive a companion textured mesh in the app: it keeps `output_type: "splat"` and gains the `mesh` block plus `fbx`, `usdz`, and `obj` exports.
 
 ## Exports
 
@@ -439,10 +441,13 @@ Supported export types today:
 
 | Type              | Description                                                                                                      |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `mesh`            | Full-resolution reconstructed mesh (`.ply`)                                                                      |
-| `mesh-simplified` | Simplified mesh optimized for real-time use                                                                      |
+| `mesh`            | Full-resolution collision mesh (`.ply`, splat worlds only)                                                       |
+| `mesh-simplified` | Simplified collision mesh optimized for real-time use (`.ply`, splat worlds only)                                |
+| `fbx`             | Binary FBX 7.4 with embedded textures (falls back to `_fbx.zip` if >1.8 GiB; worlds with a textured mesh only)   |
+| `usdz`            | OpenUSD `.usdz` package (`usdz_up_axis`: `"Z"` default for Blender/Unreal/Isaac Sim, or `"Y"` for Quick Look/ARKit; worlds with a textured mesh only) |
+| `obj`             | `_obj.zip` archive with `.obj`, `.mtl`, and textures (worlds with a textured mesh only)                          |
 | `floorplan`       | Top-down PNG render of the world (`floorplan.png`), with a pixel-to-world [mapping](#floorplan-coordinates). Not a measured plan |
-| `zip`             | Bundle of world assets; optional body `{ "include": ["spz", "sog", "ply", "mesh", "floorplan"] }` (default: every asset the world has, plus `cameras` on capture worlds) |
+| `zip`             | Bundle of world assets; optional body `{ "include": ["spz", "sog", "ply", "mesh", "floorplan"] }` (default: every default asset the world has; `fbx`, `usdz`, and `obj` are opt-in on worlds with a textured mesh) |
 
 Start or retrieve an export:
 
@@ -560,14 +565,24 @@ The archive uses fixed entry names plus a `manifest.json`:
 | `spz`, `sog`, `ply` | `splat.spz`, `splat.sog`, `splat.ply`                                  |
 | `mesh`             | `mesh.ply`                                                              |
 | `floorplan`        | `floorplan.png`, `floorplan.json`, and `floorplan.raw.png` when kept    |
-| `cameras`          | `cameras.json` (Echo 3 capture worlds only)                             |
-| `glb`, `glb-uncompressed` | `textured_mesh.glb`, `textured_mesh_uncompressed.glb` (textured mesh worlds only) |
+| `cameras`          | `cameras.json` (Echo 3 splat capture worlds only)                        |
+| `mesh-cameras`     | `mesh_cameras.json` (worlds with a textured mesh and recorded cameras)   |
+| `glb`, `glb-uncompressed` | `textured_mesh.glb`, `textured_mesh_uncompressed.glb` (worlds with a textured mesh only) |
+| `fbx` *(opt-in)*   | `textured_mesh.fbx` or `textured_mesh_fbx.zip` if >1.8 GiB (pass explicitly in `include`) |
+| `usdz` *(opt-in)*  | `textured_mesh.usdz`, Z-up (pass explicitly in `include`)                |
+| `obj` *(opt-in)*   | `textured_mesh_obj.zip` (pass explicitly in `include`)                   |
 
 Asking for an asset the world doesn't have returns `409 UNSUPPORTED_FOR_OUTPUT_TYPE`. When the original request set a webhook URL, completion also delivers a `world.export.completed` event with `export.type: "zip"`, the `include` set, the `download_url`, and the `floorplan` mapping when the zip includes it.
 
 ## Capture worlds (Echo 3)
 
-Echo 3 (`model: "echo-3"`) reconstructs a real space from a phone scan, sent as a `capture_bundle` ZIP of JPEG frames with per-frame intrinsics. Camera poses (`cameras/camera_trajectory.json`, OpenCV `camera_from_world`) are optional but recommended. The ZIP layout, image rules and validation codes are in the [capture guide](https://docs.spaitial.ai/api/capture-worlds).
+**Echo 3** (`model: "echo-3"`) reconstructs a real space as a metric-scale 3D Gaussian splat (`output_type: "splat"`), and **Echo-3 Mesh** (`model: "echo-3-mesh"`) reconstructs the exact same capture bundle as a metric-scale textured triangle mesh (`output_type: "textured_mesh"`, **2x Echo-3 price**, **1.5x Echo-3 duration**). Both accept a `capture_bundle` ZIP of JPEG frames with per-frame intrinsics (or 1 to 8 ZIPs in `zips`). Camera poses (`cameras/camera_trajectory.json`, OpenCV `camera_from_world`) are optional but recommended. Full spec: [capture guide](https://docs.spaitial.ai/api/capture-worlds) and [Echo-3 Mesh guide](https://docs.spaitial.ai/create/echo-3-mesh).
+
+### Echo-3 Mesh (`echo-3-mesh`)
+
+- **Pricing (2x Echo-3)**: `echo-3` costs `900 + frame_count` credits on the API (`300/min`, `900` min in Capture app); `echo-3-mesh` costs `1,800 + 2 * frame_count` credits on the API (`600/min`, `1,800` min in Capture app).
+- **Duration (1.5x Echo-3)**: `echo-3` runs 30–120 minutes; `echo-3-mesh` runs 45–180 minutes.
+- **Outputs**: `echo-3` delivers `/splat` + collision meshes + `floorplan` + `/cameras`; `echo-3-mesh` delivers `/mesh` (`meshopt` and `uncompressed` GLBs) + `/exports/{fbx,usdz,obj,floorplan,zip}` + `/mesh/cameras`.
 
 ### Several scans of one space
 
@@ -882,7 +897,21 @@ curl https://api.spaitial.ai/v1/models -H "Authorization: Bearer $API_KEY"
         "credits_per_frame": 1,
         "max_frames": 5000
       },
+      "output_type": "splat",
       "docs_url": "https://docs.spaitial.ai/api/capture-worlds"
+    },
+    {
+      "id": "echo-3-mesh",
+      "name": "Echo-3 Mesh",
+      "credit_cost": 1800,
+      "pricing": {
+        "unit": "capture_frame",
+        "base_credits": 1800,
+        "credits_per_frame": 2,
+        "max_frames": 5000
+      },
+      "output_type": "textured_mesh",
+      "docs_url": "https://docs.spaitial.ai/api/capture-worlds#echo-3-mesh"
     }
   ]
 }
@@ -893,12 +922,13 @@ curl https://api.spaitial.ai/v1/models -H "Authorization: Bearer $API_KEY"
 | Field                        | Notes                                                                                                                                             |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `description`                | Display text, may be `null`                                                                                                                       |
-| `estimated_duration_seconds` | Expected wall-clock generation time. For capture models it is the ETA of a minimum-length scan and grows with scan length                         |
+| `estimated_duration_seconds` | Expected wall-clock generation time. For capture models it is the ETA of a minimum-length scan and grows with scan length (`echo-3-mesh` is 1.5x `echo-3`) |
 | `docs_url`                   | Usage docs for the model                                                                                                                          |
 | `input_kind`                 | Pipeline it consumes: `single` or `perspective_capture`. Filter with `GET /v1/models?input_kind=<kind>`                                           |
+| `output_type`                | Primary output format: `splat` or `textured_mesh`                                                                                                 |
 | `is_default`                 | Always `false` for API keys; there is no default model on the API, so always pass an explicit `id`                                                |
 
-`pricing` is the authoritative price. Echo 3 (`echo-3`, capture input) API access comes with the Standard and Pro plans (`MODEL_FORBIDDEN` otherwise) and charges **by frame count on the API** (`900 + frame_count` credits; `credit_cost` is the 900-credit base, whereas the [SpAItial Capture](https://spaitial.ai/3d-scanner-app) iOS app charges by scan minutes at `300/min` with a `900` minimum). Get the exact figure for an API capture from `GET /v1/captures/process-quote?frame_count=<n>&model=echo-3` (`required_credits`, `available_credits`, `has_enough`). `max_frames` in `pricing` is the default; your account's limit comes from `GET /v1/captures/limits`. Captures are sent as a `capture_bundle` ZIP, or several ZIPs of one space as `zips` (the frame limit and price count all frames), poses optional; see [Capture worlds](#capture-worlds-echo-3) and the [capture guide](https://docs.spaitial.ai/api/capture-worlds). Worlds created from a panorama (`panorama_id`, or `is_pano: true`) cost 45 fewer credits (`115` for Echo-2, `755` for Echo HQ).
+`pricing` is the authoritative price. Echo 3 (`echo-3`) and Echo-3 Mesh (`echo-3-mesh`, 2x Echo-3 credits, 1.5x duration) capture API access comes with the Standard and Pro plans (`MODEL_FORBIDDEN` otherwise) and charges **by frame count on the API** (`900 + frame_count` for `echo-3`; `1,800 + 2 * frame_count` for `echo-3-mesh`, whereas the [SpAItial Capture](https://spaitial.ai/3d-scanner-app) iOS app charges by scan minutes at `300/min` with a `900` minimum for `echo-3`, and `600/min` with a `1,800` minimum for `echo-3-mesh`). Get the exact figure for an API capture from `GET /v1/captures/process-quote?frame_count=<n>&model=echo-3` or `?model=echo-3-mesh` (`required_credits`, `available_credits`, `has_enough`, `estimated_duration_seconds`). `max_frames` in `pricing` is the default; your account's limit comes from `GET /v1/captures/limits`. Captures are sent as a `capture_bundle` ZIP, or several ZIPs of one space as `zips` (the frame limit and price count all frames), poses optional; see [Capture worlds](#capture-worlds-echo-3), the [capture guide](https://docs.spaitial.ai/api/capture-worlds), and the [Echo-3 Mesh guide](https://docs.spaitial.ai/create/echo-3-mesh). Worlds created from a panorama (`panorama_id`, or `is_pano: true`) cost 45 fewer credits (`115` for Echo-2, `755` for Echo HQ).
 
 Pass `model: "<id>"` on `POST /v1/worlds` (required; a missing or `"default"` model returns `400 INVALID_INPUT`). Ids are stable lowercase slugs; `name` is a display label that may change. Unknown ids return `MODEL_NOT_FOUND`; models not enabled for the key return `MODEL_FORBIDDEN`.
 
