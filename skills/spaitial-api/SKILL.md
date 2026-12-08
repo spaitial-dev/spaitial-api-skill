@@ -779,6 +779,8 @@ curl -X POST "https://api.spaitial.ai/v1/worlds/requests/$REQ_ID/cancel" \
 
 Cancel is best-effort and safe to retry. The API reports `CANCELLED` immediately; in-flight processing stops within seconds. The `world.cancelled` webhook's `completed_at` is the cancel time, matching the status endpoint.
 
+Cancelling is not free once work has started. An Echo-2 or Echo HQ job is charged for every stage (panorama, video, splat) that had started, including the one running at the time, and the rest of the reservation is refunded: the panorama stage is 45 credits, the video stage 45/115 of the remaining price, and cancelling during the splat stage costs the full price. A job that is still queued, any Echo-3 or Echo-3 Mesh capture, and any world built from several panoramas is refunded in full. Do not cancel and resubmit to change inputs unless the job is still queued.
+
 ## Updating a World
 
 Update visibility or title of a completed world:
