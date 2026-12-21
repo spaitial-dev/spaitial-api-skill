@@ -1,6 +1,6 @@
 ---
 name: spaitial-api
-description: Generate and edit explorable 3D worlds, game scenes, Gaussian splats, SPZ/SOG assets, metric textured meshes (Echo-3 Mesh), physics-ready segmented 3D simulations (Proxima-1: MuJoCo, Isaac Sim USD, URDF, segmented GLB), and spatial world-model outputs via the Spaitial v1 HTTP API. Use when integrating with `api.spaitial.ai`, the SpAItial developer API, or when the user mentions world models, spatial AI, 3D worlds, game scenes, agent environments, robotics simulation, Sim2Real, MuJoCo, Isaac Sim, URDF, Gaussian splatting, Proxima-1, Echo-3 Mesh, API keys (`spt_live_…` / `spt_test_…`), `/v1/worlds`, `/v1/panoramas/edit`, splat (`.spz`) generation, panorama editing, Echo-3 / Echo-3 Mesh / Proxima-1 phone captures (including several scans of one space merged into one world and `segmentation_prompt`), simulation prep (`/simulation`), floorplans and mapping them to world coordinates, reconstructed camera poses, mesh / simulator / zip exports, world request IDs (`req_…`), panorama IDs (`pano_…`), file IDs (`file_…`), webhook delivery for world generation, or building an SDK / integration on top of Spaitial.
+description: Generate and edit explorable 3D worlds, game scenes, Gaussian splats, SPZ/SOG assets, metric textured meshes (Echo-3 Mesh), physics-ready segmented 3D simulations (Proxima-1: MuJoCo, Isaac Sim USD, URDF, segmented GLB), and spatial world-model outputs via the Spaitial v1 HTTP API. Use when integrating with `api.spaitial.ai`, the SpAItial developer API, or when the user mentions world models, spatial AI, 3D worlds, game scenes, agent environments, robotics simulation, Sim2Real, MuJoCo, Isaac Sim, URDF, Gaussian splatting, Proxima-1, Echo-3 Mesh, API keys (`spt_live_…` / `spt_test_…`), `/v1/worlds`, `/v1/panoramas/edit`, splat (`.spz`) generation, panorama editing, Echo-3 / Echo-3 Mesh / Proxima-1 phone captures (including several scans of one space merged into one world), simulation prep (`/simulation`), floorplans and mapping them to world coordinates, reconstructed camera poses, mesh / simulator / zip exports, world request IDs (`req_…`), panorama IDs (`pano_…`), file IDs (`file_…`), webhook delivery for world generation, or building an SDK / integration on top of Spaitial.
 license: MIT
 ---
 
@@ -8,7 +8,7 @@ license: MIT
 
 A self-contained, single-page reference designed to be loaded as a skill by AI coding assistants (Cursor, Claude Code, Cline, etc.). Drop this URL (or its `.md` companion) into a prompt or skill manifest and an agent can integrate end-to-end without browsing the rest of the docs.
 
-If you're a human reading this, the [Getting Started](https://docs.spaitial.ai/api/getting-started.md) page is friendlier. The content below intentionally repeats schema, examples, and edge cases that are split across multiple pages elsewhere, so it stays useful on its own.
+If you're a human reading this, the [Quickstart](https://docs.spaitial.ai/api/quickstart.md) page is friendlier. The content below intentionally repeats schema, examples, and edge cases that are split across multiple pages elsewhere, so it stays useful on its own.
 
 ## When to Use SpAItial
 
@@ -60,15 +60,15 @@ Model prices (live values come from `GET /v1/models`, see [Models](#models)):
 | Echo HQ         | Higher-detail, higher-resolution worlds                                                |                  ~60 minutes | `800` (`755` from panorama)                                                                        |
 | Echo-3          | Real spaces from a phone capture (Gaussian splat)                                      |               30–120 minutes | **API**: `900 + 1/frame` (`capture_frame`). **Capture app**: `300/min` (`900` min).                |
 | Echo-3 Mesh     | Real spaces from a phone capture (textured mesh: GLB/FBX/USDZ/OBJ)                     | 45–180 minutes (1.5x Echo-3) | **API**: `2,000 + 1/frame` (`capture_frame`). **Capture app**: `400/min` (`2,000` min, 5 minutes). |
-| Proxima-1       | Real spaces from a phone capture (segmented physics simulation: MuJoCo/Isaac/URDF/GLB) |      Longer than Echo-3 Mesh | Shown in live quote (`GET /v1/captures/process-quote?model=proxima-1` or `GET .../simulation/quote`) |
+| Proxima-1       | Real spaces from a phone capture (segmented physics simulation: MuJoCo/Isaac/URDF/GLB) | 65–260 minutes (2.2x Echo-3) | **API**: `5,000 + 1/frame` (`capture_frame`). **Capture app**: `500/min` (`5,000` min, 10 minutes). |
 
 Plan capacity:
 
-| Plan     | Included credits | Echo-2 generations | Echo HQ generations | Echo-3 capacity (API @ 1k frames / Capture app) |
-| -------- | ---------------: | -----------------: | ------------------: | ----------------------------------------------- |
-| Free     | Starter credits (one-time) | From starter credits | From starter credits | No Echo-3 API access (`403 MODEL_FORBIDDEN`); Capture app scans from starter credits |
-| Standard |      7,500/month |          ~46/month |            ~9/month | ~3 API captures or 25 Capture app scan minutes  |
-| Pro      |     15,000/month |          ~93/month |           ~18/month | ~7 API captures or 50 Capture app scan minutes  |
+| Plan     | Included credits | Echo-2 generations | Echo HQ generations | Capture capacity (API @ 1k frames / Capture app) |
+| -------- | ---------------: | -----------------: | ------------------: | ------------------------------------------------ |
+| Free     | Starter credits (one-time) | From starter credits | From starter credits | Public models accessible on API & app; starter credits cover Echo-3 (`402` below model minimum) |
+| Standard |      7,500/month |          ~46/month |            ~9/month | ~3 Echo-3 / ~2 Echo-3 Mesh / 1 Proxima-1 API capture, or 25 Echo-3 / 18 Echo-3 Mesh / 15 Proxima-1 app min |
+| Pro      |     15,000/month |          ~93/month |           ~18/month | ~7 Echo-3 / ~5 Echo-3 Mesh / ~2 Proxima-1 API captures, or 50 Echo-3 / 37 Echo-3 Mesh / 30 Proxima-1 app min |
 
 Reads, status polling, downloads, and exports do not consume generation credits.
 
@@ -109,7 +109,7 @@ GET    /v1/worlds/requests/:request_id/cameras               302 → reconstruct
 GET    /v1/worlds/requests/:request_id/mesh                  302 → GLB of an Echo-3 Mesh or companion-mesh world (?variant=meshopt|uncompressed)
 GET    /v1/worlds/requests/:request_id/mesh/cameras          302 → reconstructed mesh cameras (mesh_cameras.json)
 GET    /v1/worlds/requests/:request_id/simulation/quote      Quote prepping a completed Echo-3 / Echo-3 Mesh world for Proxima-1 simulation
-POST   /v1/worlds/requests/:request_id/simulation            Start Proxima-1 simulation prep (optional segmentation_prompt)
+POST   /v1/worlds/requests/:request_id/simulation            Start Proxima-1 simulation prep
 GET    /v1/worlds/requests/:request_id/simulation/:artifact  302 → simulation file (bundle, instances, properties, curation, report, scene, background, objects)
 POST   /v1/worlds/requests/:request_id/exports/:type         Start an export (mesh, mesh-simplified, floorplan, fbx, usdz, obj, mujoco, isaac-usd, urdf, segmented-glb, zip)
 GET    /v1/worlds/requests/:request_id/exports/:type         Export status; READY includes download_url
@@ -377,7 +377,6 @@ Response:
 | `model`                    | required (no default) | Slug from `GET /v1/models` (e.g. `echo-2`, `echo-hq`, `echo-3`, `echo-3-mesh`, `proxima-1`)                                                                               |
 | `title`                    | unset                 | User-facing world caption (≤200 chars)                                                                                                                                    |
 | `output_format`            | `spz`                 | Final splat artifact: `spz` (default), `sog` (PlayCanvas-optimized, adds roughly 25s to generation), or `ply` (uncompressed PLY converted from the SPZ after generation). The `splat` download and `splat_format` reflect this format. |
-| `segmentation_prompt`      | unset (indoor preset) | Optional `1–2000` char string for `capture_bundle` + `proxima-1` (natural-language object list, `"indoor"`, or `"outdoor"`). Returns `400 INVALID_INPUT` on other models. |
 | `validation.skip`          | `true`                | Skip suitability check (saves cost + latency)                                                                                                                             |
 | `validation.error_on_fail` | `false`               | When `skip:false`, reject (422) on flagged input instead of proceeding with warnings                                                                                      |
 | `visibility.is_public`     | `false`               | Anyone with `viewer_url` can view                                                                                                                                         |
@@ -594,7 +593,7 @@ Asking for an asset the world doesn't have returns `409 UNSUPPORTED_FOR_OUTPUT_T
 
 ## Capture worlds (Echo-3, Echo-3 Mesh, and Proxima-1)
 
-**Echo-3** (`model: "echo-3"`) reconstructs a real space as a metric-scale 3D Gaussian splat (`output_type: "splat"`), **Echo-3 Mesh** (`model: "echo-3-mesh"`) reconstructs the same capture bundle as a metric-scale textured triangle mesh (`output_type: "textured_mesh"`, **$4.00 per scan minute with a 5-minute minimum**, **1.5x Echo-3 duration**), and **Proxima-1** (`model: "proxima-1"`) reconstructs it as a segmented, physics-ready interactive scene (`output_type: "interactive_mesh"`). All three accept a `capture_bundle` ZIP of JPEG frames with per-frame intrinsics (or 1 to 8 ZIPs in `zips`). Camera poses (`cameras/camera_trajectory.json`, OpenCV `camera_from_world`) are optional but recommended. Full spec: [capture guide](https://docs.spaitial.ai/api/capture-worlds), [Echo-3 Mesh guide](https://docs.spaitial.ai/create/echo-3-mesh), and [Proxima-1 guide](https://docs.spaitial.ai/create/proxima-1).
+**Echo-3** (`model: "echo-3"`) reconstructs a real space as a metric-scale 3D Gaussian splat (`output_type: "splat"`), **Echo-3 Mesh** (`model: "echo-3-mesh"`) reconstructs the same capture bundle as a metric-scale textured triangle mesh (`output_type: "textured_mesh"`, **$4.00 per scan minute with a 5-minute minimum**, **1.5x Echo-3 duration**), and **Proxima-1** (`model: "proxima-1"`) reconstructs it as a segmented, physics-ready interactive scene (`output_type: "interactive_mesh"`). All three accept a `capture_bundle` ZIP of JPEG frames with per-frame intrinsics (or 1 to 8 ZIPs in `zips`). Camera poses (`cameras/camera_trajectory.json`, OpenCV `camera_from_world`) are optional but recommended. Full spec: [Capture Bundle Format](https://docs.spaitial.ai/api/capture/bundle-spec), [Echo-3 API guide](https://docs.spaitial.ai/api/capture/echo-3), [Echo-3 Mesh API guide](https://docs.spaitial.ai/api/capture/echo-3-mesh), and [Proxima-1 API guide](https://docs.spaitial.ai/api/capture/proxima-1).
 
 ### Echo-3 Mesh (`echo-3-mesh`)
 
@@ -604,10 +603,10 @@ Asking for an asset the world doesn't have returns `409 UNSUPPORTED_FOR_OUTPUT_T
 
 ### Proxima-1 (`proxima-1`) and simulation prep
 
-- **Create from capture**: Pass `"model": "proxima-1"` with `input.type: "capture_bundle"`, plus an optional `"segmentation_prompt"` (`1–2000` chars: natural-language object list like `"mugs, bowls, and kitchen utensils on the counter"`, `"indoor"`, or `"outdoor"`). Quote exact price and ETA first via `GET /v1/captures/process-quote?model=proxima-1&frame_count=<n>`.
+- **Create from capture**: Pass `"model": "proxima-1"` with `input.type: "capture_bundle"`. Quote exact price and ETA first via `GET /v1/captures/process-quote?model=proxima-1&frame_count=<n>`.
 - **Prep an existing world**: Upgrade a completed `echo-3` or `echo-3-mesh` capture world without re-uploading the scan:
   1. `GET /v1/worlds/requests/:id/simulation/quote` — returns `{ available, required_credits, available_credits, has_enough, estimated_duration_seconds }` (or `available: false` with `reason`).
-  2. `POST /v1/worlds/requests/:id/simulation` — reserves credits and starts Proxima-1 simulation prep; optional JSON body `{ "segmentation_prompt": "..." }`. The world keeps its existing splat and mesh and gains `world.simulation`. Poll `GET /v1/worlds/requests/:id` until `world.simulation.status` is `"completed"` or `"failed"`, or handle `world.simulation.completed` / `world.simulation.failed` webhooks. Failed preps are refunded automatically.
+  2. `POST /v1/worlds/requests/:id/simulation` — reserves credits and starts Proxima-1 simulation prep. The world keeps its existing splat and mesh and gains `world.simulation`. Poll `GET /v1/worlds/requests/:id` until `world.simulation.status` is `"completed"` or `"failed"`, or handle `world.simulation.completed` / `world.simulation.failed` webhooks. Failed preps are refunded automatically.
 - **Exports & artifacts (0 credits)**: Request `POST /v1/worlds/requests/:id/exports/{mujoco|isaac-usd|urdf|segmented-glb}`, poll `GET .../exports/:type` until `READY`, and download via `?download=1`. Individual simulation files (`bundle`, `instances`, `properties`, `curation`, `report`, `scene`, `background`, `objects`) are also available at `GET /v1/worlds/requests/:id/simulation/:artifact` (`302` redirect).
 
 ### Several scans of one space
@@ -925,10 +924,10 @@ curl https://api.spaitial.ai/v1/models -H "Authorization: Bearer $API_KEY"
         "unit": "capture_frame",
         "base_credits": 900,
         "credits_per_frame": 1,
-        "max_frames": 5000
+        "max_frames": 11000
       },
       "output_type": "splat",
-      "docs_url": "https://docs.spaitial.ai/api/capture-worlds"
+      "docs_url": "https://docs.spaitial.ai/api/capture/echo-3"
     },
     {
       "id": "echo-3-mesh",
@@ -938,18 +937,24 @@ curl https://api.spaitial.ai/v1/models -H "Authorization: Bearer $API_KEY"
         "unit": "capture_frame",
         "base_credits": 2000,
         "credits_per_frame": 1,
-        "max_frames": 5000
+        "max_frames": 11000
       },
       "output_type": "textured_mesh",
-      "docs_url": "https://docs.spaitial.ai/api/capture-worlds#echo-3-mesh"
+      "docs_url": "https://docs.spaitial.ai/api/capture/echo-3-mesh"
     },
     {
       "id": "proxima-1",
-      "name": "Proxima-1",
-      "description": "Reconstruct a real space as a segmented, physics-ready interactive 3D simulation scene.",
+      "name": "Proxima 1",
+      "credit_cost": 5000,
+      "pricing": {
+        "unit": "capture_frame",
+        "base_credits": 5000,
+        "credits_per_frame": 1,
+        "max_frames": 11000
+      },
       "input_kind": "perspective_capture",
       "output_type": "interactive_mesh",
-      "docs_url": "https://docs.spaitial.ai/api/capture-worlds#proxima-1"
+      "docs_url": "https://docs.spaitial.ai/api/capture/proxima-1"
     }
   ]
 }
@@ -957,16 +962,16 @@ curl https://api.spaitial.ai/v1/models -H "Authorization: Bearer $API_KEY"
 
 (Other fields omitted.) Every model also carries:
 
-| Field                        | Notes                                                                                                                                             |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `description`                | Display text, may be `null`                                                                                                                       |
-| `estimated_duration_seconds` | Expected wall-clock generation time. For capture models it is the ETA of a minimum-length scan and grows with scan length (`echo-3-mesh` is 1.5x `echo-3`) |
-| `docs_url`                   | Usage docs for the model                                                                                                                          |
-| `input_kind`                 | Pipeline it consumes: `single` or `perspective_capture`. Filter with `GET /v1/models?input_kind=<kind>`                                           |
-| `output_type`                | Primary output format: `splat`, `textured_mesh`, or `interactive_mesh`                                                                            |
-| `is_default`                 | Always `false` for API keys; there is no default model on the API, so always pass an explicit `id`                                                |
+| Field                        | Notes                                                                                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `description`                | Display text, may be `null`                                                                                                                                              |
+| `estimated_duration_seconds` | Expected wall-clock generation time. For capture models it is the ETA of a minimum-length scan and grows with scan length (`echo-3-mesh` is 1.5x, `proxima-1` is 2.2x) |
+| `docs_url`                   | Usage docs for the model                                                                                                                                                 |
+| `input_kind`                 | Pipeline it consumes: `single` or `perspective_capture`. Filter with `GET /v1/models?input_kind=<kind>`                                                                  |
+| `output_type`                | Primary output format: `splat`, `textured_mesh`, or `interactive_mesh`                                                                                                   |
+| `is_default`                 | Always `false` for API keys; there is no default model on the API, so always pass an explicit `id`                                                                       |
 
-`pricing` is the authoritative price. Echo-3 (`echo-3`), Echo-3 Mesh (`echo-3-mesh`, $4.00 per scan minute with a 5-minute minimum, 1.5x duration), and Proxima-1 (`proxima-1`, segmented physics simulation) capture API access comes with the Standard and Pro plans (`MODEL_FORBIDDEN` otherwise) and charges **by frame count on the API** (`900 + frame_count` for `echo-3`; `2,000 + frame_count` for `echo-3-mesh`; live quote for `proxima-1`, whereas the [SpAItial Capture](https://spaitial.ai/3d-scanner-app) app charges by scan minutes). Get the exact figure for an API capture from `GET /v1/captures/process-quote?frame_count=<n>&model=echo-3|echo-3-mesh|proxima-1` (`required_credits`, `available_credits`, `has_enough`, `estimated_duration_seconds`). `max_frames` in `pricing` is the default; your account's limit comes from `GET /v1/captures/limits`. Captures are sent as a `capture_bundle` ZIP, or several ZIPs of one space as `zips` (the frame limit and price count all frames), poses optional; see [Capture worlds](#capture-worlds-echo-3-echo-3-mesh-and-proxima-1), the [capture guide](https://docs.spaitial.ai/api/capture-worlds), the [Echo-3 Mesh guide](https://docs.spaitial.ai/create/echo-3-mesh), and the [Proxima-1 guide](https://docs.spaitial.ai/create/proxima-1). Worlds created from a panorama (`panorama_id`, or `is_pano: true`) cost 45 fewer credits (`115` for Echo-2, `755` for Echo HQ).
+`pricing` is the authoritative price. Echo-3 (`echo-3`), Echo-3 Mesh (`echo-3-mesh`, $4.00 per scan minute with a 5-minute minimum, 1.5x duration), and Proxima-1 (`proxima-1`, segmented physics simulation, $5.00 per scan minute with a 10-minute minimum, 2.2x duration) charge **by frame count on the API** (`900 + frame_count` for `echo-3`; `2,000 + frame_count` for `echo-3-mesh`; `5,000 + frame_count` for `proxima-1`, whereas the [SpAItial Capture](https://spaitial.ai/3d-scanner-app) app charges by scan minutes). Get the exact figure for an API capture from `GET /v1/captures/process-quote?frame_count=<n>&model=echo-3|echo-3-mesh|proxima-1` (`required_credits`, `available_credits`, `has_enough`, `estimated_duration_seconds`). `max_frames` in `pricing` is the default; your account's limit comes from `GET /v1/captures/limits`. Captures are sent as a `capture_bundle` ZIP, or several ZIPs of one space as `zips` (the frame limit and price count all frames), poses optional; see [Capture worlds](#capture-worlds-echo-3-echo-3-mesh-and-proxima-1), [Capture Bundle Format](https://docs.spaitial.ai/api/capture/bundle-spec), [Echo-3](https://docs.spaitial.ai/api/capture/echo-3), [Echo-3 Mesh](https://docs.spaitial.ai/api/capture/echo-3-mesh), and [Proxima-1](https://docs.spaitial.ai/api/capture/proxima-1). Worlds created from a panorama (`panorama_id`, or `is_pano: true`) cost 45 fewer credits (`115` for Echo-2, `755` for Echo HQ).
 
 Pass `model: "<id>"` on `POST /v1/worlds` (required; a missing or `"default"` model returns `400 INVALID_INPUT`). Ids are stable lowercase slugs; `name` is a display label that may change. Unknown ids return `MODEL_NOT_FOUND`; models not enabled for the key return `MODEL_FORBIDDEN`.
 
